@@ -1,0 +1,27 @@
+name: check proof
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  lean:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: No gaps in the source
+        run: "! grep -nE 'sorry|admit|native_decide|^axiom' WidthLaw.lean"
+      - name: Install Lean
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Fetch Mathlib and its prebuilt files
+        run: lake update && lake exe cache get
+      - name: Check the proof
+        run: lake env lean WidthLaw.lean | tee out.log
+      - name: Compare with the recorded output
+        run: diff check.log out.log
+      - name: Show resolved versions
+        run: cat lake-manifest.json
