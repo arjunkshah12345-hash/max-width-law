@@ -1,2 +1,5 @@
 'network_width_law' depends on axioms: [propext, Classical.choice, Quot.sound]
+'network_width_law_ceil' depends on axioms: [propext, Classical.choice, Quot.sound]
 'exact_max_width' depends on axioms: [propext, Classical.choice, Quot.sound]
+'biased_width_law' depends on axioms: [propext, Classical.choice, Quot.sound]
+'global_max_width' depends on axioms: [propext, Classical.choice, Quot.sound]

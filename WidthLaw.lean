@@ -291,18 +291,24 @@ theorem exists_row {N k : ℕ} (L : Fin k → Fin N → ℝ) (s : ℝ) (hs : 0 �
 /-- Maximum of the coordinates. -/
 noncomputable def vmax {N : ℕ} [NeZero N] (x : Fin N → ℝ) : ℝ := univ.sup' univ_nonempty x
 
-/-- Core law: `F = Φ ∘ g` where the odd part of `g : ℝ^N → ℝ^(d+1)` is linear. -/
-theorem width_law {N d q : ℕ} [NeZero N] (hq : 2 ≤ q) (hN : (d + 1) * (q - 1) + 1 ≤ N)
-    (g : (Fin N → ℝ) → Fin (d + 1) → ℝ) (L : Fin (d + 1) → Fin N → ℝ)
-    (hg : ∀ x j, g x j - g (-x) j = ∑ n, L j n * x n) (Φ : (Fin (d + 1) → ℝ) → ℝ) (ε : ℝ)
-    (hε : ∀ x : Fin N → ℝ, (∀ n, |x n| ≤ 1) → |Φ (g x) - vmax x| ≤ ε) :
-    ((q : ℝ) - 2) / (2 * q - 2) ≤ ε := by
+/-- Core law: if `F x` and `F (-x)` differ by at most `2η` on the cube points of a subspace cut out by
+`d+1` linear equations, then `F` misses the maximum somewhere on the cube by at least the law minus `η`. -/
+theorem law_core {N d q : ℕ} [NeZero N] (hq : 2 ≤ q) (hN : (d + 1) * (q - 1) + 1 ≤ N)
+    (F : (Fin N → ℝ) → ℝ) (L : Fin (d + 1) → Fin N → ℝ) (ε₀ η : ℝ)
+    (hF : ∀ x : Fin N → ℝ, (∀ n, |x n| ≤ 1) → (∀ j, ∑ n, L j n * x n = 0) → |F x - F (-x)| ≤ 2 * η)
+    (hε : ∀ x : Fin N → ℝ, (∀ n, |x n| ≤ 1) → |F x - vmax x| ≤ ε₀) :
+    ((q : ℝ) - 2) / (2 * q - 2) ≤ ε₀ + η := by
+  obtain ⟨ε, hεdef⟩ : ∃ ε, ε = ε₀ + η := ⟨_, rfl⟩
+  rw [← hεdef]
   have hq' : (2 : ℝ) ≤ q := by exact_mod_cast hq
   rw [div_le_iff₀ (by linarith)]
   by_cases hhalf : 1 / 2 ≤ ε
   · nlinarith
   push Not at hhalf
-  have hε0 : 0 ≤ ε := (abs_nonneg _).trans (hε 0 (by simp))
+  have hε0 : 0 ≤ ε := by
+    have h1 := (abs_nonneg _).trans (hε 0 (by simp))
+    have h2 := (abs_nonneg _).trans (hF 0 (by simp) (by simp))
+    linarith
   have hpos : 0 < 1 - 2 * ε := by linarith
   set s := 1 / (1 - 2 * ε) with hsdef
   have hs1 : 1 ≤ s := by rw [hsdef, le_div_iff₀ hpos]; linarith
@@ -320,17 +326,13 @@ theorem width_law {N d q : ℕ} [NeZero N] (hq : 2 ≤ q) (hN : (d + 1) * (q - 1
     have hyn : ∀ n, y i + s * y n < 0 := fun n => by
       have : y i + s * y n = (x i + s * x n) / |x m| := by simp only [hy]; ring
       rw [this]; exact div_neg_of_neg_of_pos (hcon n) hr
-    have heven : g y = g (-y) := by
-      funext j
-      have h := hg y j
-      have : ∑ n, L j n * y n = 0 := by
-        have : ∑ n, L j n * y n = (∑ n, L j n * x n) / |x m| := by
-          rw [sum_div]; exact sum_congr rfl fun n _ => by simp only [hy]; ring
-        rw [this, hx j, zero_div]
-      linarith
+    have hLy : ∀ j, ∑ n, L j n * y n = 0 := fun j => by
+      have : ∑ n, L j n * y n = (∑ n, L j n * x n) / |x m| := by
+        rw [sum_div]; exact sum_congr rfl fun n _ => by simp only [hy]; ring
+      rw [this, hx j, zero_div]
+    have hev := abs_le.mp (hF y hy1 hLy)
     have e1 := abs_le.mp (hε y hy1)
     have e2 := abs_le.mp (hε (-y) (by simpa using hy1))
-    rw [heven] at e1
     obtain ⟨n1, -, hn1⟩ := exists_mem_eq_sup' univ_nonempty y
     have hv : y i + s * vmax y < 0 := by unfold vmax; rw [hn1]; exact hyn n1
     have hi : -y i ≤ vmax (-y) := by
@@ -343,13 +345,24 @@ theorem width_law {N d q : ℕ} [NeZero N] (hq : 2 ≤ q) (hN : (d + 1) * (q - 1
       · have : y m ≤ vmax y := by unfold vmax; exact le_sup' (f := y) (mem_univ m)
         linarith
       · have : -y m ≤ vmax (-y) := by unfold vmax; exact le_sup' (f := -y) (mem_univ m)
-        linarith [e1.1, e1.2, e2.1, e2.2]
+        linarith [e1.1, e1.2, e2.1, e2.2, hev.1, hev.2]
     have : 1 ≤ s * vmax y := by
       rw [← hse]; exact mul_le_mul_of_nonneg_left hbig (by linarith)
     linarith
   choose u h0 h1 h2 using fun i => exists_row L s (by linarith) i (H i)
   have hfin := rows_bound (by omega) hN L u (1 + s) (by linarith) h0 h1 h2
   nlinarith [mul_le_mul_of_nonneg_right hfin hpos.le]
+
+/-- Two-sided form for `F = Φ ∘ g` where the odd part of `g : ℝ^N → ℝ^(d+1)` is linear. -/
+theorem width_law {N d q : ℕ} [NeZero N] (hq : 2 ≤ q) (hN : (d + 1) * (q - 1) + 1 ≤ N)
+    (g : (Fin N → ℝ) → Fin (d + 1) → ℝ) (L : Fin (d + 1) → Fin N → ℝ)
+    (hg : ∀ x j, g x j - g (-x) j = ∑ n, L j n * x n) (Φ : (Fin (d + 1) → ℝ) → ℝ) (ε : ℝ)
+    (hε : ∀ x : Fin N → ℝ, (∀ n, |x n| ≤ 1) → |Φ (g x) - vmax x| ≤ ε) :
+    ((q : ℝ) - 2) / (2 * q - 2) ≤ ε := by
+  have := law_core hq hN (fun x => Φ (g x)) L ε 0 (fun x _ hx => by
+    have : g x = g (-x) := funext fun j => by linarith [hg x j, hx j]
+    simp [← this]) hε
+  simpa using this
 
 /-- Network form. First layer: any finite width `ι`, any activation with linear odd part, no bias.
 Second hidden layer: width `d+1`. Everything after its preactivations is an arbitrary function `Φ`. -/
@@ -403,6 +416,103 @@ theorem exact_max_width {N d : ℕ} [NeZero N] {ι : Type*} [Fintype ι]
     (fun x hx => by simp [h x hx])
   norm_num at this
 
+theorem vmax_smul {N : ℕ} [NeZero N] (R : ℝ) (hR : 0 < R) (x : Fin N → ℝ) :
+    vmax (fun n => R * x n) = R * vmax x := by
+  unfold vmax
+  apply le_antisymm
+  · exact sup'_le _ _ fun n hn => mul_le_mul_of_nonneg_left (le_sup' x hn) hR.le
+  · obtain ⟨n, hn, h⟩ := exists_mem_eq_sup' (univ_nonempty (α := Fin N)) x
+    rw [h]; exact le_sup' (fun n => R * x n) hn
+
+theorem relu_shift (t b : ℝ) : |max (t + b) 0 - max (-t + b) 0 - t| ≤ 2 * |b| := by
+  have h1 := abs_max_sub_max_le_abs (t + b) t 0
+  have h2 := abs_max_sub_max_le_abs (-t + b) (-t) 0
+  have h3 := relu_odd t
+  rw [show t + b - t = b by ring] at h1
+  rw [show -t + b - -t = b by ring] at h2
+  rw [abs_le] at *
+  constructor <;> linarith [h1.1, h1.2, h2.1, h2.2]
+
+/-- ReLU networks WITH first-layer biases on a cube of side `R`. `Φ`, the rest of the network, is
+`K`-Lipschitz for the sup norm, and `β` bounds the first-layer biases seen by each second-layer unit. -/
+theorem biased_width_law {N d q : ℕ} [NeZero N] {ι : Type*} [Fintype ι] (hq : 2 ≤ q)
+    (hN : (d + 1) * (q - 1) + 1 ≤ N) (W₁ : ι → Fin N → ℝ) (b : ι → ℝ) (W₂ : Fin (d + 1) → ι → ℝ)
+    (Φ : (Fin (d + 1) → ℝ) → ℝ) (K : NNReal) (hΦ : LipschitzWith K Φ) (β : ℝ)
+    (hβ : ∀ j, ∑ l, |W₂ j l| * |b l| ≤ β) (R ε : ℝ) (hR : 0 < R)
+    (hε : ∀ x : Fin N → ℝ, (∀ n, |x n| ≤ R) →
+      |Φ (fun j => ∑ l, W₂ j l * max (∑ n, W₁ l n * x n + b l) 0) - vmax x| ≤ ε) :
+    R * (((q : ℝ) - 2) / (2 * q - 2)) ≤ ε + K * β := by
+  let G : (Fin N → ℝ) → Fin (d + 1) → ℝ := fun x j => ∑ l, W₂ j l * max (∑ n, W₁ l n * x n + b l) 0
+  let S : (Fin N → ℝ) → Fin N → ℝ := fun x n => R * x n
+  have hβ0 : 0 ≤ β := (sum_nonneg fun l _ => by positivity).trans (hβ 0)
+  have key := law_core hq hN (fun x => Φ (G (S x)) / R) (fun j n => ∑ l, W₂ j l * W₁ l n)
+    (ε / R) (K * β / R) (fun x _ hx => ?_) (fun x hx => ?_)
+  · rw [← add_div, le_div_iff₀ hR] at key; linarith
+  · have hG : dist (G (S x)) (G (S (-x))) ≤ 2 * β := by
+      refine (dist_pi_le_iff (by positivity)).mpr fun j => ?_
+      rw [Real.dist_eq]
+      have hlin : ∑ l, W₂ j l * (R * ∑ n, W₁ l n * x n) = 0 := by
+        have h := hx j
+        simp only [sum_mul] at h
+        rw [sum_comm] at h
+        calc ∑ l, W₂ j l * (R * ∑ n, W₁ l n * x n)
+            = R * ∑ l, ∑ n, W₂ j l * W₁ l n * x n := by
+              rw [mul_sum]; refine sum_congr rfl fun l _ => ?_
+              rw [mul_sum, mul_sum, mul_sum]; exact sum_congr rfl fun n _ => by ring
+          _ = 0 := by rw [h, mul_zero]
+      have e1 : ∀ l, ∑ n, W₁ l n * S x n = R * ∑ n, W₁ l n * x n := fun l => by
+        rw [mul_sum]; exact sum_congr rfl fun n _ => by simp only [S]; ring
+      have e2 : ∀ l, ∑ n, W₁ l n * S (-x) n = -(R * ∑ n, W₁ l n * x n) := fun l => by
+        rw [mul_sum, ← sum_neg_distrib]
+        exact sum_congr rfl fun n _ => by simp only [S, Pi.neg_apply]; ring
+      have e3 : G (S x) j - G (S (-x)) j = ∑ l, W₂ j l *
+          (max (R * ∑ n, W₁ l n * x n + b l) 0 - max (-(R * ∑ n, W₁ l n * x n) + b l) 0
+            - R * ∑ n, W₁ l n * x n) := by
+        simp only [G, e1, e2, mul_sub, sum_sub_distrib, hlin, sub_zero]
+      rw [e3]
+      calc |∑ l, W₂ j l * _| ≤ ∑ l, |W₂ j l| * (2 * |b l|) := by
+            refine (abs_sum_le_sum_abs _ _).trans (sum_le_sum fun l _ => ?_)
+            rw [abs_mul]; exact mul_le_mul_of_nonneg_left (relu_shift _ _) (abs_nonneg _)
+        _ = 2 * ∑ l, |W₂ j l| * |b l| := by
+            rw [mul_sum]; exact sum_congr rfl fun l _ => by ring
+        _ ≤ 2 * β := by linarith [hβ j]
+    have h2 := hΦ.dist_le_mul (G (S x)) (G (S (-x)))
+    rw [Real.dist_eq] at h2
+    have h3 : |Φ (G (S x)) - Φ (G (S (-x)))| ≤ 2 * (K * β) :=
+      h2.trans (by nlinarith [mul_le_mul_of_nonneg_left hG K.coe_nonneg])
+    rw [← sub_div, abs_div, abs_of_pos hR, ← mul_div_assoc]
+    exact div_le_div_of_nonneg_right h3 hR.le
+  · have h := hε (S x) fun n => by
+      simp only [S, abs_mul, abs_of_pos hR]; nlinarith [hx n]
+    have hv : vmax (S x) = R * vmax x := vmax_smul R hR x
+    rw [hv] at h
+    have : Φ (G (S x)) / R - vmax x = (Φ (G (S x)) - R * vmax x) / R := by field_simp
+    rw [this, abs_div, abs_of_pos hR]
+    exact div_le_div_of_nonneg_right h hR.le
+
+/-- A ReLU network with arbitrary biases that stays within a bounded distance `D` of the maximum on
+all of `ℝ^N` has second width at least `N/2`. -/
+theorem global_max_width {N d : ℕ} [NeZero N] {ι : Type*} [Fintype ι]
+    (W₁ : ι → Fin N → ℝ) (b : ι → ℝ) (W₂ : Fin (d + 1) → ι → ℝ)
+    (Φ : (Fin (d + 1) → ℝ) → ℝ) (K : NNReal) (hΦ : LipschitzWith K Φ) (D : ℝ)
+    (hD : ∀ x : Fin N → ℝ,
+      |Φ (fun j => ∑ l, W₂ j l * max (∑ n, W₁ l n * x n + b l) 0) - vmax x| ≤ D) :
+    N ≤ 2 * (d + 1) := by
+  by_contra hN
+  set β := ∑ j, ∑ l, |W₂ j l| * |b l| with hβ
+  have hb : ∀ j, ∑ l, |W₂ j l| * |b l| ≤ β := fun j =>
+    single_le_sum (f := fun j => ∑ l, |W₂ j l| * |b l|)
+      (fun _ _ => sum_nonneg fun _ _ => by positivity) (mem_univ j)
+  have hβ0 : 0 ≤ β := sum_nonneg fun _ _ => sum_nonneg fun _ _ => by positivity
+  have hD0 : 0 ≤ D := (abs_nonneg _).trans (hD 0)
+  have hK : 0 ≤ (K : ℝ) * β := mul_nonneg K.coe_nonneg hβ0
+  have := biased_width_law (q := 3) (by norm_num) (by omega) W₁ b W₂ Φ K hΦ β hb
+    (4 * (D + K * β) + 4) D (by linarith) (fun x _ => hD x)
+  norm_num at this
+  linarith
+
 #print axioms network_width_law
 #print axioms network_width_law_ceil
 #print axioms exact_max_width
+#print axioms biased_width_law
+#print axioms global_max_width
