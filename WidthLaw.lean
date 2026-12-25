@@ -519,7 +519,7 @@ noncomputable def rankVal {N : ℕ} (s : ℕ) (x : Fin N → ℝ) : ℝ :=
   sSup {a : ℝ | s ≤ (univ.filter fun i => a ≤ x i).card}
 
 theorem move_to_boundary {N : ℕ} (z d : Fin N → ℝ) (hz : ∀ i, 0 ≤ z i ∧ z i ≤ 1)
-    (hd : ∀ i, d i ≠ 0 → 0 < z i ∧ z i < 1) (hne : ∃ i, d i ≠ 0) :
+    (hne : ∃ i, d i ≠ 0) :
     ∃ s : ℝ, 0 ≤ s ∧ (∀ i, 0 ≤ z i + s * d i ∧ z i + s * d i ≤ 1) ∧
       ∃ i, d i ≠ 0 ∧ (z i + s * d i = 0 ∨ z i + s * d i = 1) := by
   classical
@@ -567,7 +567,8 @@ theorem exists_relation {N k : ℕ} (W : Fin k → Fin N → ℝ) (A : Finset (F
   · have h1 : ∑ a : A, W j a * v a = 0 := by
       have := congrFun (LinearMap.mem_ker.mp hv) j
       simpa [f, Matrix.mulVec, dotProduct] using this
-    rw [← h1, ← sum_subset (subset_univ A) (fun i _ hi => by simp [hi]), ← sum_coe_sort A]
+    refine Eq.trans ?_ h1
+    rw [← sum_subset (subset_univ A) (fun i _ hi => by simp [hi]), ← sum_coe_sort A]
     exact sum_congr rfl fun i _ => by simp
 
 /-- Rounding: a point of the cube can be moved, keeping `k` linear forms and not decreasing the sum
@@ -596,7 +597,7 @@ theorem rounding {N k : ℕ} (W : Fin k → Fin N → ℝ) (n : ℕ) : ∀ z : F
           exact ⟨i, by simpa using hi⟩
         · simp [hW j]
         · rw [sum_neg_distrib]; linarith
-    obtain ⟨s, hs, hbox, i₁, hi₁, hhit⟩ := move_to_boundary z d hz hsupp hne
+    obtain ⟨s, hs, hbox, i₁, hi₁, hhit⟩ := move_to_boundary z d hz hne
     have hlt : (univ.filter fun i => 0 < z i + s * d i ∧ z i + s * d i < 1).card
         < (univ.filter fun i => 0 < z i ∧ z i < 1).card := by
       refine card_lt_card ((ssubset_iff_of_subset fun i hi => ?_).mpr ⟨i₁, ?_, ?_⟩)
@@ -722,7 +723,7 @@ theorem order_stat_law {N k r s : ℕ} {ι : Type*} [Fintype ι] (hk1 : 1 ≤ k)
     refine csSup_le ⟨-t, ?_⟩ fun a ha => ?_
     · have h : (univ.filter fun i => -t ≤ (-x) i) = univ :=
         filter_true_of_mem fun i _ => by simpa using hxt i
-      simp only [Set.mem_setOf_eq, h, card_univ, Fintype.card_fin]
+      simp only [Set.mem_ofPred_eq, h, card_univ, Fintype.card_fin]
       omega
     · have ha' : s ≤ (univ.filter fun i => a ≤ (-x) i).card := ha
       have hi : ((univ.filter fun i => a ≤ (-x) i) ∩ (univ.filter fun i => x i = t)).Nonempty := by
