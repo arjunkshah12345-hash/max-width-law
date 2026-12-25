@@ -511,8 +511,251 @@ theorem global_max_width {N d : ℕ} [NeZero N] {ι : Type*} [Fintype ι]
   norm_num at this
   linarith
 
+/-! ### Order statistics other than the maximum -/
+
+/-- The `s`-th largest entry of `x` (for `1 ≤ s ≤ N`): the largest `a` such that at least `s` entries
+are `≥ a`. For `N = 2 * s - 1` this is the median. -/
+noncomputable def rankVal {N : ℕ} (s : ℕ) (x : Fin N → ℝ) : ℝ :=
+  sSup {a : ℝ | s ≤ (univ.filter fun i => a ≤ x i).card}
+
+theorem move_to_boundary {N : ℕ} (z d : Fin N → ℝ) (hz : ∀ i, 0 ≤ z i ∧ z i ≤ 1)
+    (hd : ∀ i, d i ≠ 0 → 0 < z i ∧ z i < 1) (hne : ∃ i, d i ≠ 0) :
+    ∃ s : ℝ, 0 ≤ s ∧ (∀ i, 0 ≤ z i + s * d i ∧ z i + s * d i ≤ 1) ∧
+      ∃ i, d i ≠ 0 ∧ (z i + s * d i = 0 ∨ z i + s * d i = 1) := by
+  classical
+  let ρ : Fin N → ℝ := fun i => if 0 < d i then (1 - z i) / d i else z i / (-d i)
+  obtain ⟨i₀, hi₀⟩ := hne
+  obtain ⟨j, hj, hmin⟩ := exists_min_image (univ.filter fun i => d i ≠ 0) ρ
+    ⟨i₀, by simp [hi₀]⟩
+  have hj' : d j ≠ 0 := by simpa using hj
+  have hρ : 0 ≤ ρ j := by
+    simp only [ρ]
+    split_ifs with h
+    · exact div_nonneg (by linarith [(hz j).2]) h.le
+    · exact div_nonneg (hz j).1 (by linarith [not_lt.mp h])
+  refine ⟨ρ j, hρ, fun i => ?_, j, hj', ?_⟩
+  · by_cases h0 : d i = 0
+    · simpa [h0] using hz i
+    · have hle := hmin i (by simp [h0])
+      rcases lt_or_gt_of_ne h0 with h | h
+      · have e : ρ i = z i / (-d i) := by simp only [ρ]; rw [if_neg (not_lt.mpr h.le)]
+        rw [e, le_div_iff₀ (by linarith)] at hle
+        exact ⟨by linarith, by nlinarith [(hz i).2]⟩
+      · have e : ρ i = (1 - z i) / d i := by simp only [ρ]; rw [if_pos h]
+        rw [e, le_div_iff₀ h] at hle
+        exact ⟨by nlinarith [(hz i).1], by linarith⟩
+  · rcases lt_or_gt_of_ne hj' with h | h
+    · left
+      have e : ρ j = z j / (-d j) := by simp only [ρ]; rw [if_neg (not_lt.mpr h.le)]
+      rw [e]; field_simp; ring
+    · right
+      have e : ρ j = (1 - z j) / d j := by simp only [ρ]; rw [if_pos h]
+      rw [e]; field_simp; ring
+
+/-- More than `k` coordinates carry a nonzero vector killed by `k` linear forms. -/
+theorem exists_relation {N k : ℕ} (W : Fin k → Fin N → ℝ) (A : Finset (Fin N)) (hA : k < A.card) :
+    ∃ d : Fin N → ℝ, (∃ i, d i ≠ 0) ∧ (∀ i, d i ≠ 0 → i ∈ A) ∧ ∀ j, ∑ i, W j i * d i = 0 := by
+  classical
+  let f : (A → ℝ) →ₗ[ℝ] (Fin k → ℝ) := Matrix.mulVecLin (Matrix.of fun j (a : A) => W j a)
+  have hk : LinearMap.ker f ≠ ⊥ := LinearMap.ker_ne_bot_of_finrank_lt (by simpa using hA)
+  obtain ⟨v, hv, hv0⟩ := Submodule.exists_mem_ne_zero_of_ne_bot hk
+  obtain ⟨a, ha⟩ := Function.ne_iff.mp hv0
+  refine ⟨fun i => if h : i ∈ A then v ⟨i, h⟩ else 0, ⟨a, by simpa using ha⟩, fun i hi => ?_,
+    fun j => ?_⟩
+  · by_contra h
+    exact hi (by simp [h])
+  · have h1 : ∑ a : A, W j a * v a = 0 := by
+      have := congrFun (LinearMap.mem_ker.mp hv) j
+      simpa [f, Matrix.mulVec, dotProduct] using this
+    rw [← h1, ← sum_subset (subset_univ A) (fun i _ hi => by simp [hi]), ← sum_coe_sort A]
+    exact sum_congr rfl fun i _ => by simp
+
+/-- Rounding: a point of the cube can be moved, keeping `k` linear forms and not decreasing the sum
+of the entries, until at most `k` entries are strictly between `0` and `1`. -/
+theorem rounding {N k : ℕ} (W : Fin k → Fin N → ℝ) (n : ℕ) : ∀ z : Fin N → ℝ,
+    (∀ i, 0 ≤ z i ∧ z i ≤ 1) → (univ.filter fun i => 0 < z i ∧ z i < 1).card ≤ n →
+    ∃ y : Fin N → ℝ, (∀ i, 0 ≤ y i ∧ y i ≤ 1) ∧ (∀ j, ∑ i, W j i * y i = ∑ i, W j i * z i) ∧
+      ∑ i, z i ≤ ∑ i, y i ∧ (univ.filter fun i => 0 < y i ∧ y i < 1).card ≤ k := by
+  classical
+  induction n with
+  | zero => exact fun z hz h => ⟨z, hz, fun _ => rfl, le_rfl, h.trans (Nat.zero_le k)⟩
+  | succ n ih =>
+    intro z hz hn
+    by_cases hk : (univ.filter fun i => 0 < z i ∧ z i < 1).card ≤ k
+    · exact ⟨z, hz, fun _ => rfl, le_rfl, hk⟩
+    obtain ⟨d, hne, hsupp, hW⟩ : ∃ d : Fin N → ℝ, (∃ i, d i ≠ 0) ∧
+        (∀ i, d i ≠ 0 → 0 < z i ∧ z i < 1) ∧ (∀ j, ∑ i, W j i * d i = 0) := by
+      obtain ⟨d, h1, h2, h3⟩ := exists_relation W _ (not_le.mp hk)
+      exact ⟨d, h1, fun i hi => by simpa using h2 i hi, h3⟩
+    obtain ⟨d, hne, hsupp, hW, hsum⟩ : ∃ d : Fin N → ℝ, (∃ i, d i ≠ 0) ∧
+        (∀ i, d i ≠ 0 → 0 < z i ∧ z i < 1) ∧ (∀ j, ∑ i, W j i * d i = 0) ∧ 0 ≤ ∑ i, d i := by
+      rcases le_total 0 (∑ i, d i) with h | h
+      · exact ⟨d, hne, hsupp, hW, h⟩
+      · refine ⟨fun i => -d i, ?_, fun i hi => hsupp i (by simpa using hi), fun j => ?_, ?_⟩
+        · obtain ⟨i, hi⟩ := hne
+          exact ⟨i, by simpa using hi⟩
+        · simp [hW j]
+        · rw [sum_neg_distrib]; linarith
+    obtain ⟨s, hs, hbox, i₁, hi₁, hhit⟩ := move_to_boundary z d hz hsupp hne
+    have hlt : (univ.filter fun i => 0 < z i + s * d i ∧ z i + s * d i < 1).card
+        < (univ.filter fun i => 0 < z i ∧ z i < 1).card := by
+      refine card_lt_card ((ssubset_iff_of_subset fun i hi => ?_).mpr ⟨i₁, ?_, ?_⟩)
+      · simp only [mem_filter, mem_univ, true_and] at hi ⊢
+        by_cases h : d i = 0
+        · simpa [h] using hi
+        · exact hsupp i h
+      · simpa using hsupp i₁ hi₁
+      · simp only [mem_filter, mem_univ, true_and, not_and, not_lt]
+        intro h
+        rcases hhit with h' | h' <;> linarith
+    obtain ⟨y, hy, hyW, hyS, hyk⟩ := ih (fun i => z i + s * d i) hbox (by omega)
+    refine ⟨y, hy, fun j => ?_, ?_, hyk⟩
+    · rw [hyW j]
+      simp only [mul_add, sum_add_distrib]
+      have : ∑ i, W j i * (s * d i) = s * ∑ i, W j i * d i := by
+        rw [mul_sum]; exact sum_congr rfl fun i _ => by ring
+      rw [this, hW j]; ring
+    · refine le_trans ?_ hyS
+      rw [sum_add_distrib, ← mul_sum]
+      nlinarith [mul_nonneg hs hsum]
+
+/-- On the common kernel of `k` linear forms there is a point of the cube whose largest value `t`
+is taken at least `N + 1 - r` times. -/
+theorem exists_flat_top {N k r : ℕ} (hk1 : 1 ≤ k) (hk : k < r) (hr : 2 * r ≤ N + 1)
+    (L : Fin k → Fin N → ℝ) (t : ℝ) (ht : t = ((r : ℝ) - k) / (N - r + k)) :
+    ∃ x : Fin N → ℝ, (∀ n, |x n| ≤ 1) ∧ (∀ j, ∑ n, L j n * x n = 0) ∧ (∀ n, x n ≤ t) ∧
+      N + 1 - r ≤ (univ.filter fun n => x n = t).card := by
+  classical
+  have h1 : (1 : ℝ) ≤ k := by exact_mod_cast hk1
+  have h2 : (k : ℝ) + 1 ≤ r := by exact_mod_cast hk
+  have h3 : 2 * (r : ℝ) ≤ N + 1 := by exact_mod_cast hr
+  have hden : (0 : ℝ) < N - r + k := by linarith
+  have hN : (0 : ℝ) < N := by linarith
+  have ht0 : 0 < t := by rw [ht]; exact div_pos (by linarith) hden
+  have ht1 : t ≤ 1 := by rw [ht, div_le_one hden]; linarith
+  have hts : (1 + t) * (N - r + k) = N := by rw [ht]; field_simp; ring
+  obtain ⟨y, hy, hyW, hyS, hyk⟩ := rounding L N (fun _ => ((N : ℝ) - r + k) / N)
+    (fun _ => ⟨by positivity, by rw [div_le_one hN]; linarith⟩)
+    ((card_le_univ _).trans (by simp))
+  have hS : (N : ℝ) - r + k ≤ ∑ i, y i := by
+    refine le_trans (le_of_eq ?_) hyS
+    simp only [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
+    field_simp
+  have hones : N + 1 - r ≤ (univ.filter fun i => y i = 1).card := by
+    by_contra hcon
+    have hc : (univ.filter fun i => y i = 1).card + r ≤ N := by omega
+    have hc' : ((univ.filter fun i => y i = 1).card : ℝ) + r ≤ N := by exact_mod_cast hc
+    have hsplit : ∑ i, y i = ((univ.filter fun i => y i = 1).card : ℝ) +
+        ∑ i ∈ univ.filter (fun i => 0 < y i ∧ y i < 1), y i := by
+      rw [card_filter, sum_filter]
+      push_cast
+      rw [← sum_add_distrib]
+      refine sum_congr rfl fun i _ => ?_
+      rcases (hy i).1.eq_or_lt with h | h
+      · simp [← h]
+      · rcases (hy i).2.eq_or_lt with h' | h'
+        · simp [h']
+        · simp [h, h', h'.ne]
+    have hyk' : ((univ.filter fun i => 0 < y i ∧ y i < 1).card : ℝ) ≤ k := by exact_mod_cast hyk
+    rcases (univ.filter fun i => 0 < y i ∧ y i < 1).eq_empty_or_nonempty with he | he
+    · rw [he, sum_empty] at hsplit
+      linarith
+    · have : ∑ i ∈ univ.filter (fun i => 0 < y i ∧ y i < 1), y i
+          < ∑ i ∈ univ.filter (fun i => 0 < y i ∧ y i < 1), (1 : ℝ) :=
+        sum_lt_sum_of_nonempty he fun i hi => by
+          simp only [mem_filter, mem_univ, true_and] at hi
+          exact hi.2
+      rw [sum_const, nsmul_eq_mul, mul_one] at this
+      linarith
+  refine ⟨fun n => (1 + t) * y n - 1, fun n => ?_, fun j => ?_, fun n => ?_, ?_⟩
+  · rw [abs_le]
+    constructor <;> nlinarith [(hy n).1, (hy n).2]
+  · have e : ∑ n, L j n * ((1 + t) * y n - 1) = (1 + t) * ∑ n, L j n * y n - ∑ n, L j n := by
+      rw [mul_sum, ← sum_sub_distrib]; exact sum_congr rfl fun n _ => by ring
+    rw [e, hyW j, ← sum_mul]
+    have : (1 + t) * (((N : ℝ) - r + k) / N) = 1 := by rw [← mul_div_assoc, hts, div_self hN.ne']
+    calc (1 + t) * ((∑ n, L j n) * (((N : ℝ) - r + k) / N)) - ∑ n, L j n
+        = (∑ n, L j n) * ((1 + t) * (((N : ℝ) - r + k) / N)) - ∑ n, L j n := by ring
+      _ = 0 := by rw [this]; ring
+  · nlinarith [(hy n).2]
+  · refine hones.trans (card_le_card fun n hn => ?_)
+    simp only [mem_filter, mem_univ, true_and] at hn ⊢
+    rw [hn]; ring
+
+/-- **Order statistics.** A network with a bias-free first layer and second hidden layer of width `k`
+approximates the `s`-th largest entry, `r ≤ s ≤ N + 1 - r`, on the cube with error at least
+`(r - k) / (N - r + k)`. -/
+theorem order_stat_law {N k r s : ℕ} {ι : Type*} [Fintype ι] (hk1 : 1 ≤ k) (hk : k < r)
+    (hr : 2 * r ≤ N + 1) (hs1 : r ≤ s) (hs2 : s + r ≤ N + 1) (act : ℝ → ℝ) (c : ℝ)
+    (hact : ∀ t, act t - act (-t) = c * t) (W₁ : ι → Fin N → ℝ) (W₂ : Fin k → ι → ℝ)
+    (Φ : (Fin k → ℝ) → ℝ) (ε : ℝ)
+    (hε : ∀ x : Fin N → ℝ, (∀ n, |x n| ≤ 1) →
+      |Φ (fun j => ∑ l, W₂ j l * act (∑ n, W₁ l n * x n)) - rankVal s x| ≤ ε) :
+    ((r : ℝ) - k) / (N - r + k) ≤ ε := by
+  classical
+  obtain ⟨x, hx1, hx0, hxt, hT⟩ := exists_flat_top hk1 hk hr
+    (fun j n => ∑ l, W₂ j l * c * W₁ l n) _ rfl
+  set t := ((r : ℝ) - k) / (N - r + k) with ht
+  have heven : (fun j => ∑ l, W₂ j l * act (∑ n, W₁ l n * (-x) n))
+      = fun j => ∑ l, W₂ j l * act (∑ n, W₁ l n * x n) := by
+    funext j
+    have e : ∀ l, ∑ n, W₁ l n * (-x) n = -∑ n, W₁ l n * x n := fun l => by simp
+    have h : ∑ l, W₂ j l * act (∑ n, W₁ l n * x n) - ∑ l, W₂ j l * act (∑ n, W₁ l n * (-x) n)
+        = ∑ n, (∑ l, W₂ j l * c * W₁ l n) * x n := by
+      simp only [e]
+      rw [← sum_sub_distrib]
+      simp only [sum_mul]
+      rw [sum_comm]
+      refine sum_congr rfl fun l _ => ?_
+      rw [← mul_sub, hact, mul_sum, mul_sum]
+      exact sum_congr rfl fun n _ => by ring
+    linarith [hx0 j]
+  have hup : t ≤ rankVal s x := by
+    refine le_csSup ⟨t, fun a ha => ?_⟩ ?_
+    · have h : 0 < (univ.filter fun i => a ≤ x i).card := lt_of_lt_of_le (by omega) ha
+      obtain ⟨i, hi⟩ := card_pos.mp h
+      exact (by simpa using hi : a ≤ x i).trans (hxt i)
+    · refine le_trans (by omega : s ≤ N + 1 - r) (hT.trans (card_le_card fun i hi => ?_))
+      simp only [mem_filter, mem_univ, true_and] at hi ⊢
+      exact hi.ge
+  have hdown : rankVal s (-x) ≤ -t := by
+    refine csSup_le ⟨-t, ?_⟩ fun a ha => ?_
+    · have h : (univ.filter fun i => -t ≤ (-x) i) = univ :=
+        filter_true_of_mem fun i _ => by simpa using hxt i
+      simp only [Set.mem_setOf_eq, h, card_univ, Fintype.card_fin]
+      omega
+    · have ha' : s ≤ (univ.filter fun i => a ≤ (-x) i).card := ha
+      have hi : ((univ.filter fun i => a ≤ (-x) i) ∩ (univ.filter fun i => x i = t)).Nonempty := by
+        by_contra h
+        have hd := card_union_of_disjoint (disjoint_iff_inter_eq_empty.mpr (not_nonempty_iff_eq_empty.mp h))
+        have hle := card_le_univ ((univ.filter fun i => a ≤ (-x) i) ∪ (univ.filter fun i => x i = t))
+        rw [Fintype.card_fin] at hle
+        omega
+      obtain ⟨i, hi⟩ := hi
+      simp only [mem_inter, mem_filter, mem_univ, true_and, Pi.neg_apply] at hi
+      rw [← hi.2]; exact hi.1
+  have e1 := hε x hx1
+  have e2 := hε (-x) fun n => by simpa using hx1 n
+  rw [heven] at e2
+  rw [abs_le] at e1 e2
+  linarith [e1.1, e2.2]
+
+/-- The median of `N = 2 * m - 1` numbers. -/
+theorem median_law {m k : ℕ} {ι : Type*} [Fintype ι] (hk1 : 1 ≤ k) (hk : k < m)
+    (act : ℝ → ℝ) (c : ℝ) (hact : ∀ t, act t - act (-t) = c * t)
+    (W₁ : ι → Fin (2 * m - 1) → ℝ) (W₂ : Fin k → ι → ℝ) (Φ : (Fin k → ℝ) → ℝ) (ε : ℝ)
+    (hε : ∀ x : Fin (2 * m - 1) → ℝ, (∀ n, |x n| ≤ 1) →
+      |Φ (fun j => ∑ l, W₂ j l * act (∑ n, W₁ l n * x n)) - rankVal m x| ≤ ε) :
+    ((m : ℝ) - k) / (m + k - 1) ≤ ε := by
+  have h := order_stat_law hk1 hk (by omega) le_rfl (by omega) act c hact W₁ W₂ Φ ε hε
+  have e : (((2 * m - 1 : ℕ) : ℝ) - m + k) = m + k - 1 := by
+    rw [Nat.cast_sub (by omega)]; push_cast; ring
+  rwa [e] at h
+
 #print axioms network_width_law
 #print axioms network_width_law_ceil
 #print axioms exact_max_width
 #print axioms biased_width_law
 #print axioms global_max_width
+#print axioms order_stat_law
+#print axioms median_law
