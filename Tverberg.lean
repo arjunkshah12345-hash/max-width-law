@@ -35,9 +35,9 @@ theorem colourful [FiniteDimensional ℝ E] {ι κ : Type*} [Fintype ι] [Fintyp
     (hcard : Module.finrank ℝ E < Fintype.card ι) :
     ∃ c : ι → κ, (0 : E) ∈ convexHull ℝ (Set.range fun i => u i (c i)) := by
   classical
-  haveI : Nonempty ι := Fintype.card_pos_iff.mp (by omega)
+  have : Nonempty ι := Fintype.card_pos_iff.mp (by omega)
   let K : (ι → κ) → Set E := fun c => convexHull ℝ (Set.range fun i => u i (c i))
-  have hKc : ∀ c, IsCompact (K c) := fun c => (Set.finite_range _).isCompact_convexHull
+  have hKc : ∀ c, IsCompact (K c) := fun c => (Set.finite_range _).isCompact_convexHull (𝕜 := ℝ)
   have hKn : ∀ c, (K c).Nonempty := fun c => (Set.range_nonempty _).convexHull
   choose x hxK hxmin using fun c => (hKc c).exists_isMinOn (hKn c) continuous_norm.continuousOn
   obtain ⟨c, hc⟩ := Finite.exists_min fun c => ‖x c‖
@@ -151,7 +151,7 @@ theorem tverberg_weighted (d q N : ℕ) (a : Fin N → Fin d → ℝ) (hq : 1 �
   have hw1s : ∑ i, w1 i = 1 := by simp only [w1]; rw [sum_ite_mem, univ_inter]; exact hw1
   have hz : ∀ m l, ∑ i, w1 i * (b i m * v (c i) l) = 0 := by
     intro m l
-    have := congrArg (fun y => WithLp.ofLp y (m, l)) hcomb
+    have := congrArg (fun y : EuclideanSpace ℝ (Option (Fin d) × Fin p) => WithLp.ofLp y (m, l)) hcomb
     simp only [WithLp.ofLp_sum, Finset.sum_apply, WithLp.ofLp_smul, Pi.smul_apply, smul_eq_mul,
       WithLp.ofLp_zero, Pi.zero_apply, u] at this
     simp only [w1, ite_mul, zero_mul]; rw [sum_ite_mem, univ_inter]; exact this
@@ -176,8 +176,11 @@ theorem tverberg_weighted (d q N : ℕ) (a : Fin N → Fin d → ℝ) (hq : 1 �
     rw [hP j none]; push_cast at h1; exact h1
   refine ⟨c, fun i => (p + 1 : ℝ) * w1 i, fun m => (p + 1 : ℝ) * P (Fin.last p) (some m),
     fun i => by have := hw1n i; positivity, fun j => ?_, fun j m => ?_⟩
-  · rw [← mul_sum, ← hone j]; simp [P, b]
-  · rw [← hP j (some m)]; simp only [P, b, Option.elim, mul_sum, mul_assoc]
+  · have h := hone j
+    simp only [P, b, Option.elim, mul_one] at h
+    simp only [← mul_sum]; exact h
+  · change ∑ i with c i = j, (p + 1 : ℝ) * w1 i * a i m = (p + 1 : ℝ) * P (Fin.last p) (some m)
+    rw [← hP j (some m)]; simp only [P, b, Option.elim, mul_sum, mul_assoc]
 
 end WidthLaw
 
