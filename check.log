@@ -5,3 +5,5 @@
 'global_max_width' depends on axioms: [propext, Classical.choice, Quot.sound]
 'order_stat_law' depends on axioms: [propext, Classical.choice, Quot.sound]
 'median_law' depends on axioms: [propext, Classical.choice, Quot.sound]
+'order_stat_law'' depends on axioms: [propext, Classical.choice, Quot.sound]
+'median_law_last' depends on axioms: [propext, Classical.choice, Quot.sound]

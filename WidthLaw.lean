@@ -753,6 +753,179 @@ theorem median_law {m k : ℕ} {ι : Type*} [Fintype ι] (hk1 : 1 ≤ k) (hk : k
     rw [Nat.cast_sub (by omega)]; push_cast; ring
   rwa [e] at h
 
+/-! ### A second lower bound, sharp when `k = m - 1` -/
+
+/-- An injective `N × n` matrix has a nonzero `n × n` minor. -/
+theorem exists_minor {N n : ℕ} (A : Matrix (Fin N) (Fin n) ℝ) (L : Matrix (Fin n) (Fin N) ℝ)
+    (hL : L * A = 1) : ∃ J : Fin n → Fin N, (Matrix.of fun j => A (J j)).det ≠ 0 := by
+  classical
+  by_contra h
+  push Not at h
+  have h1 : (1 : Matrix (Fin n) (Fin n) ℝ) = Matrix.of fun i => ∑ j, L i j • A j := by
+    rw [← hL]
+    ext i l
+    simp [Matrix.mul_apply, Finset.sum_apply]
+  have h2 : (Matrix.of fun i => ∑ j, L i j • A j).det = 0 := by
+    change Matrix.detRowAlternating.toMultilinearMap (fun i => ∑ j, L i j • A j) = 0
+    rw [MultilinearMap.map_sum]
+    refine sum_eq_zero fun r _ => ?_
+    rw [MultilinearMap.map_smul_univ]
+    have : Matrix.detRowAlternating.toMultilinearMap (fun i => A (r i)) = 0 := h r
+    rw [this, smul_zero]
+  rw [← h1, Matrix.det_one] at h2
+  exact one_ne_zero h2
+
+/-- In the column space of an injective `N × n` matrix there is a point of the cube with at least
+`n` entries `≥ 1 / n` (take a minor of largest absolute value). -/
+theorem max_minor_point {N n : ℕ} (hn : 0 < n) (A : Matrix (Fin N) (Fin n) ℝ)
+    (L : Matrix (Fin n) (Fin N) ℝ) (hL : L * A = 1) :
+    ∃ y : Fin n → ℝ, (∀ i, |A.mulVec y i| ≤ 1) ∧
+      n ≤ (univ.filter fun i => 1 / (n : ℝ) ≤ A.mulVec y i).card := by
+  classical
+  obtain ⟨J₀, hJ₀⟩ := exists_minor A L hL
+  haveI : Nonempty (Fin n → Fin N) := ⟨J₀⟩
+  obtain ⟨J, hJ⟩ := Finite.exists_max fun J : Fin n → Fin N => |(Matrix.of fun j => A (J j)).det|
+  set M : Matrix (Fin n) (Fin n) ℝ := Matrix.of fun j => A (J j) with hM
+  have hd : M.det ≠ 0 := by
+    have := (abs_pos.mpr hJ₀).trans_le (hJ J₀)
+    exact abs_pos.mp this
+  have hn' : (0 : ℝ) < n := by exact_mod_cast hn
+  let y : Fin n → ℝ := M⁻¹.mulVec fun _ => 1 / (n : ℝ)
+  have hy : M.mulVec y = fun _ => 1 / (n : ℝ) := by
+    simp only [y]
+    rw [Matrix.mulVec_mulVec, Matrix.mul_nonsing_inv _ (isUnit_iff_ne_zero.mpr hd), Matrix.one_mulVec]
+  have hyJ : ∀ j, A.mulVec y (J j) = 1 / (n : ℝ) := fun j => congrFun hy j
+  refine ⟨y, fun i => ?_, ?_⟩
+  · let c : Fin n → ℝ := Matrix.cramer M.transpose (A i)
+    have hc : ∀ j, |c j| ≤ |M.det| := fun j => by
+      have e : c j = (Matrix.of fun j' => A (Function.update J j i j')).det := by
+        simp only [c]
+        rw [Matrix.cramer_transpose_apply]
+        congr 1
+        ext j' l
+        by_cases h : j' = j
+        · subst h; simp
+        · simp [h, hM]
+      rw [e]
+      exact hJ (Function.update J j i)
+    have h1 : M.transpose.mulVec c = M.det • A i := by
+      simp only [c]
+      rw [Matrix.mulVec_cramer, Matrix.det_transpose]
+    have h2 : M.det * A.mulVec y i = ∑ j, c j * (1 / (n : ℝ)) := by
+      have e1 : M.det * A.mulVec y i = dotProduct (M.det • A i) y := by
+        rw [smul_dotProduct, smul_eq_mul]; rfl
+      rw [e1, ← h1, Matrix.mulVec_transpose, ← Matrix.dotProduct_mulVec, hy]
+      rfl
+    have h3 : |M.det| * |A.mulVec y i| ≤ |M.det| * 1 := by
+      rw [← abs_mul, h2]
+      refine (abs_sum_le_sum_abs _ _).trans ?_
+      calc ∑ j, |c j * (1 / (n : ℝ))| ≤ ∑ _j : Fin n, |M.det| * (1 / (n : ℝ)) := by
+            refine sum_le_sum fun j _ => ?_
+            rw [abs_mul, abs_of_pos (one_div_pos.mpr hn')]
+            exact mul_le_mul_of_nonneg_right (hc j) (one_div_pos.mpr hn').le
+        _ = |M.det| * 1 := by
+            rw [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]; field_simp
+    exact le_of_mul_le_mul_left h3 (abs_pos.mpr hd)
+  · have hinj : Function.Injective J := fun a b hab => by
+      by_contra hne
+      exact hd (Matrix.det_zero_of_row_eq hne (by simp [hM, hab]))
+    calc n = (univ.image J).card := by rw [card_image_of_injective _ hinj]; simp
+      _ ≤ _ := card_le_card fun i hi => by
+          obtain ⟨j, _, rfl⟩ := mem_image.mp hi
+          simp only [mem_filter, mem_univ, true_and]
+          exact (hyJ j).ge
+
+/-- On the common kernel of `k < N` linear forms there is a point of the cube with at least `N - k`
+entries `≥ 1 / (N - k)`. -/
+theorem exists_large_entries {N k : ℕ} (hk : k < N) (W : Fin k → Fin N → ℝ) :
+    ∃ x : Fin N → ℝ, (∀ i, |x i| ≤ 1) ∧ (∀ j, ∑ i, W j i * x i = 0) ∧
+      N - k ≤ (univ.filter fun i => 1 / ((N - k : ℕ) : ℝ) ≤ x i).card := by
+  classical
+  let f : (Fin N → ℝ) →ₗ[ℝ] (Fin k → ℝ) := Matrix.mulVecLin (Matrix.of W)
+  have hker : N - k ≤ Module.finrank ℝ (LinearMap.ker f) := by
+    have h1 := LinearMap.finrank_range_add_finrank_ker f
+    have h2 := Submodule.finrank_le (LinearMap.range f)
+    simp only [Module.finrank_fin_fun] at h1 h2
+    omega
+  obtain ⟨v, hv⟩ := exists_linearIndependent_of_le_finrank hker
+  let g : (Fin (N - k) → ℝ) →ₗ[ℝ] (Fin N → ℝ) :=
+    (LinearMap.ker f).subtype.comp (Fintype.linearCombination ℝ v)
+  have hg : Function.Injective g :=
+    Subtype.val_injective.comp (Fintype.linearIndependent_iff_injective.mp hv)
+  obtain ⟨l, hl⟩ := LinearMap.exists_leftInverse_of_injective g (LinearMap.ker_eq_bot.mpr hg)
+  obtain ⟨y, hy1, hy2⟩ := max_minor_point (by omega) (LinearMap.toMatrix' g) (LinearMap.toMatrix' l)
+    (by rw [← LinearMap.toMatrix'_comp, hl, LinearMap.toMatrix'_id])
+  rw [LinearMap.toMatrix'_mulVec] at hy1 hy2
+  refine ⟨g y, hy1, fun j => ?_, hy2⟩
+  have h : f (g y) = 0 := (Fintype.linearCombination ℝ v y).2
+  exact congrFun h j
+
+/-- **Second bound for order statistics.** For `k < s ≤ N - k` the error for the `s`-th largest entry
+is at least `1 / (N - k)`. -/
+theorem order_stat_law' {N k s : ℕ} {ι : Type*} [Fintype ι] (hk : k < s) (hs : s + k ≤ N)
+    (act : ℝ → ℝ) (c : ℝ) (hact : ∀ t, act t - act (-t) = c * t)
+    (W₁ : ι → Fin N → ℝ) (W₂ : Fin k → ι → ℝ) (Φ : (Fin k → ℝ) → ℝ) (ε : ℝ)
+    (hε : ∀ x : Fin N → ℝ, (∀ n, |x n| ≤ 1) →
+      |Φ (fun j => ∑ l, W₂ j l * act (∑ n, W₁ l n * x n)) - rankVal s x| ≤ ε) :
+    1 / ((N - k : ℕ) : ℝ) ≤ ε := by
+  classical
+  obtain ⟨x, hx1, hx0, hT⟩ := exists_large_entries (by omega) (fun j n => ∑ l, W₂ j l * c * W₁ l n)
+  set t := 1 / ((N - k : ℕ) : ℝ) with ht
+  have heven : (fun j => ∑ l, W₂ j l * act (∑ n, W₁ l n * (-x) n))
+      = fun j => ∑ l, W₂ j l * act (∑ n, W₁ l n * x n) := by
+    funext j
+    have e : ∀ l, ∑ n, W₁ l n * (-x) n = -∑ n, W₁ l n * x n := fun l => by simp
+    have h : ∑ l, W₂ j l * act (∑ n, W₁ l n * x n) - ∑ l, W₂ j l * act (∑ n, W₁ l n * (-x) n)
+        = ∑ n, (∑ l, W₂ j l * c * W₁ l n) * x n := by
+      simp only [e]
+      rw [← sum_sub_distrib]
+      simp only [sum_mul]
+      rw [sum_comm]
+      refine sum_congr rfl fun l _ => ?_
+      rw [← mul_sub, hact, mul_sum, mul_sum]
+      exact sum_congr rfl fun n _ => by ring
+    linarith [hx0 j]
+  have hup : t ≤ rankVal s x := by
+    refine le_csSup ⟨1, fun a ha => ?_⟩ ?_
+    · have h : 0 < (univ.filter fun i => a ≤ x i).card := lt_of_lt_of_le (by omega) ha
+      obtain ⟨i, hi⟩ := card_pos.mp h
+      exact (by simpa using hi : a ≤ x i).trans (abs_le.mp (hx1 i)).2
+    · exact le_trans (by omega : s ≤ N - k) hT
+  have hdown : rankVal s (-x) ≤ -t := by
+    refine csSup_le ⟨-1, ?_⟩ fun a ha => ?_
+    · have h : (univ.filter fun i => -1 ≤ (-x) i) = univ :=
+        filter_true_of_mem fun i _ => by simpa using (abs_le.mp (hx1 i)).2
+      simp only [Set.mem_ofPred_eq, h, card_univ, Fintype.card_fin]
+      omega
+    · have ha' : s ≤ (univ.filter fun i => a ≤ (-x) i).card := ha
+      have hi : ((univ.filter fun i => a ≤ (-x) i) ∩ (univ.filter fun i => t ≤ x i)).Nonempty := by
+        by_contra h
+        have hd := card_union_of_disjoint (disjoint_iff_inter_eq_empty.mpr (not_nonempty_iff_eq_empty.mp h))
+        have hle := card_le_univ ((univ.filter fun i => a ≤ (-x) i) ∪ (univ.filter fun i => t ≤ x i))
+        rw [Fintype.card_fin] at hle
+        omega
+      obtain ⟨i, hi⟩ := hi
+      simp only [mem_inter, mem_filter, mem_univ, true_and, Pi.neg_apply] at hi
+      linarith [hi.1, hi.2]
+  have e1 := hε x hx1
+  have e2 := hε (-x) fun n => by simpa using hx1 n
+  rw [heven] at e2
+  rw [abs_le] at e1 e2
+  linarith [e1.1, e2.2]
+
+/-- The median of `2 * k + 1` numbers with second width `k`, one less than the zero-error threshold:
+the error is at least `1 / (k + 1)`. -/
+theorem median_law_last {k : ℕ} {ι : Type*} [Fintype ι]
+    (act : ℝ → ℝ) (c : ℝ) (hact : ∀ t, act t - act (-t) = c * t)
+    (W₁ : ι → Fin (2 * k + 1) → ℝ) (W₂ : Fin k → ι → ℝ) (Φ : (Fin k → ℝ) → ℝ) (ε : ℝ)
+    (hε : ∀ x : Fin (2 * k + 1) → ℝ, (∀ n, |x n| ≤ 1) →
+      |Φ (fun j => ∑ l, W₂ j l * act (∑ n, W₁ l n * x n)) - rankVal (k + 1) x| ≤ ε) :
+    1 / ((k : ℝ) + 1) ≤ ε := by
+  have h := order_stat_law' (by omega) (by omega) act c hact W₁ W₂ Φ ε hε
+  have e : 2 * k + 1 - k = k + 1 := by omega
+  rw [e] at h
+  exact_mod_cast h
+
 #print axioms network_width_law
 #print axioms network_width_law_ceil
 #print axioms exact_max_width
@@ -760,3 +933,5 @@ theorem median_law {m k : ℕ} {ι : Type*} [Fintype ι] (hk1 : 1 ≤ k) (hk : k
 #print axioms global_max_width
 #print axioms order_stat_law
 #print axioms median_law
+#print axioms order_stat_law'
+#print axioms median_law_last
