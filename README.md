@@ -11,6 +11,7 @@ Take a network whose first layer has no biases and an activation with `act t - a
 | `biased_width_law` | first-layer biases allowed: the bound on a cube of side `R`, minus an explicit price for the size of the biases |
 | `global_max_width` | arbitrary biases: bounded error on all of `R^N` forces `N <= 2k` |
 | `order_stat_law`, `median_law` | error at least `(m-k)/(m+k-1)` for the median of `2m-1` numbers, and a similar bound for nearby order statistics |
+| `order_stat_law'`, `median_law_last` | error at least `1/(N-k)` for order statistics with `k < s <= N-k`; for the median of `2k+1` numbers this is `1/(k+1)` |
 
 Tverberg's theorem is not in the Mathlib version used, so it is proved here too (`tverberg_weighted`), by Sarkaria's argument from Barany's colourful Caratheodory theorem. Everything rests only on Lean's three standard axioms.
 

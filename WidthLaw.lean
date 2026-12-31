@@ -783,7 +783,7 @@ theorem max_minor_point {N n : ℕ} (hn : 0 < n) (A : Matrix (Fin N) (Fin n) ℝ
       n ≤ (univ.filter fun i => 1 / (n : ℝ) ≤ A.mulVec y i).card := by
   classical
   obtain ⟨J₀, hJ₀⟩ := exists_minor A L hL
-  haveI : Nonempty (Fin n → Fin N) := ⟨J₀⟩
+  have : Nonempty (Fin n → Fin N) := ⟨J₀⟩
   obtain ⟨J, hJ⟩ := Finite.exists_max fun J : Fin n → Fin N => |(Matrix.of fun j => A (J j)).det|
   set M : Matrix (Fin n) (Fin n) ℝ := Matrix.of fun j => A (J j) with hM
   have hd : M.det ≠ 0 := by
@@ -828,7 +828,7 @@ theorem max_minor_point {N n : ℕ} (hn : 0 < n) (A : Matrix (Fin N) (Fin n) ℝ
     exact le_of_mul_le_mul_left h3 (abs_pos.mpr hd)
   · have hinj : Function.Injective J := fun a b hab => by
       by_contra hne
-      exact hd (Matrix.det_zero_of_row_eq hne (by simp [hM, hab]))
+      exact hd (Matrix.det_zero_of_row_eq hne (show A (J a) = A (J b) by rw [hab]))
     calc n = (univ.image J).card := by rw [card_image_of_injective _ hinj]; simp
       _ ≤ _ := card_le_card fun i hi => by
           obtain ⟨j, _, rfl⟩ := mem_image.mp hi
@@ -851,7 +851,9 @@ theorem exists_large_entries {N k : ℕ} (hk : k < N) (W : Fin k → Fin N → �
   let g : (Fin (N - k) → ℝ) →ₗ[ℝ] (Fin N → ℝ) :=
     (LinearMap.ker f).subtype.comp (Fintype.linearCombination ℝ v)
   have hg : Function.Injective g :=
-    Subtype.val_injective.comp (Fintype.linearIndependent_iff_injective.mp hv)
+    Subtype.val_injective.comp ((injective_iff_map_eq_zero (Fintype.linearCombination ℝ v)).mpr
+      fun a ha => funext (Fintype.linearIndependent_iff.mp hv a
+        (by simpa [Fintype.linearCombination_apply] using ha)))
   obtain ⟨l, hl⟩ := LinearMap.exists_leftInverse_of_injective g (LinearMap.ker_eq_bot.mpr hg)
   obtain ⟨y, hy1, hy2⟩ := max_minor_point (by omega) (LinearMap.toMatrix' g) (LinearMap.toMatrix' l)
     (by rw [← LinearMap.toMatrix'_comp, hl, LinearMap.toMatrix'_id])
