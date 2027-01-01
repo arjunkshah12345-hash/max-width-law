@@ -4,16 +4,19 @@ A Lean 4 proof that the second hidden layer limits how well a neural network can
 
 Take a network whose first layer has no biases and an activation with `act t - act (-t) = c*t` (ReLU, for example). Let `k` be the width of its second hidden layer and `q >= 2` an integer with `k*(q-1)+1 <= N`; the best choice is `q = ceil(N/k)`. However wide the first layer is, and whatever comes after the second layer's inputs, its worst-case error on `[-1,1]^N` is at least `(q-2)/(2q-2)`.
 
-| Theorem in `WidthLaw.lean` | Statement (`k = d+1`) |
+| Theorem in `WidthLaw.lean` | Statement (`k = d+1` in the first five) |
 |---|---|
-| `network_width_law` | the error bound above |
+| `network_width_law`, `network_width_law_ceil` | the error bound above; the second has `q = ceil(N/k)` built in |
 | `exact_max_width` | a ReLU network with a bias-free first layer that computes the maximum exactly on the cube has `N <= 2k` |
+| `biased_width_law` | first-layer biases allowed: the bound on a cube of side `R`, minus an explicit price for the size of the biases |
+| `global_max_width` | arbitrary biases: bounded error on all of `R^N` forces `N <= 2k` |
+| `order_stat_law`, `median_law` | error at least `(m-k)/(m+k-1)` for the median of `2m-1` numbers, and a similar bound for nearby order statistics |
+| `order_stat_law'`, `median_law_last` | error at least `1/(N-k)` for order statistics with `k < s <= N-k`; for the median of `2k+1` numbers this is `1/(k+1)` |
 
-## What is assumed
-**Tverberg's theorem (1966)** is not proved here. It is not in the Mathlib version used, so each theorem takes it as the explicit hypothesis `Tverberg`. Beyond that the proof uses only Lean's standard axioms.
+Tverberg's theorem is not in the Mathlib version used, so it is proved here too (`tverberg_weighted`), by Sarkaria's argument from Barany's colourful Caratheodory theorem. Everything rests only on Lean's three standard axioms.
 
 ## What is not covered
-Networks that match the bound, skip connections, first-layer biases, and a proof that GELU or SiLU satisfy the activation condition.
+Networks that match the bounds, skip connections, and a proof that GELU or SiLU satisfy the activation condition. The two theorems with biases assume that the rest of the network is Lipschitz.
 
 ## Check it
     lake update
@@ -21,6 +24,7 @@ Networks that match the bound, skip connections, first-layer biases, and a proof
 This needs several GB of disk for Mathlib v4.33.1. The GitHub workflow runs the same check on every push.
 
 ## Credit
+- The symmetry argument and the `N/2` threshold for the maximum were published first by 512 Lab, *Second-Layer Width for Exact and Approximate Maxima*, [doi:10.5281/zenodo.25607824](https://doi.org/10.5281/zenodo.25607824) (version 2, 24 December 2026). For exact computation with two hidden layers that preprint proves a much stronger bound, `N - O(sqrt N)`.
 - The key matrix inequality (`rows_bound` is a form of it) is Theorem 3.1 of Y. Lavi, *The maximum permanent of a stochastic matrix of bounded rank*, [arXiv:2609.27911](https://arxiv.org/abs/2609.27911), with the same Tverberg argument.
 - The passage from asymmetry to low-rank nonnegative matrices follows E. D. Gluskin and A. E. Litvak, *On the asymmetry constant of a body with few vertices*, Geom. Dedicata 90 (2002).
 - The question comes from J. P. Zimmermann, *Two hidden layers suffice: the caterpillar net*, [arXiv:2610.26795](https://arxiv.org/abs/2610.26795).
