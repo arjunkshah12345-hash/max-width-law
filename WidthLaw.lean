@@ -976,7 +976,8 @@ theorem merge_blocks {P Q n₁ g₁ n₂ g₂ : ℕ} (h1 : 1 ≤ n₁) (h2 : 1 �
     intro c d h
     refine ⟨fun _ => c * n₁ + d * n₂, fun _ => c * g₁ + d * g₂, fun _ => ?_, fun _ => ?_,
       by simp, by simp⟩
-    · rcases Nat.eq_zero_or_pos c with rfl | hc
+    · show 1 ≤ c * n₁ + d * n₂
+      rcases Nat.eq_zero_or_pos c with rfl | hc
       · have := Nat.mul_le_mul (by omega : 1 ≤ d) h2
         omega
       · have := Nat.mul_le_mul hc h1
@@ -999,7 +1000,7 @@ theorem merge_blocks {P Q n₁ g₁ n₂ g₂ : ℕ} (h1 : 1 ≤ n₁) (h2 : 1 �
       · rw [Fin.sum_cons, a4]; ring
 
 /-- Every choice of blocks is at least as bad as every admissible `p / (q - p)`. -/
-theorem blocks_ge {N G k p q : ℕ} (hk : 1 ≤ k) (hpq : p < q) (h : N * p < G * q + k)
+theorem blocks_ge {N G k p q : ℕ} (hpq : p < q) (h : N * p < G * q + k)
     (n g : Fin k → ℕ) (hg : ∀ j, g j < n j) (hn : ∑ j, n j = N) (hG : ∑ j, g j = G) :
     ∃ j, (p : ℝ) / (q - p) ≤ (g j : ℝ) / (n j - g j) := by
   by_contra hcon
