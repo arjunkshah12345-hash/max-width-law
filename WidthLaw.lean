@@ -918,7 +918,7 @@ theorem median_law_last {k : ℕ} {ι : Type*} [Fintype ι]
   rw [e] at h
   exact_mod_cast h
 
-/-! ### One proof for the maximum and the other ranks
+/-! ### One proof for the maximum and other small ranks
 
 The same table, with `p = 1`, gives a second proof of the bound for the maximum (`s = 1` below). It
 uses neither Tverberg's theorem nor the matrix inequality. -/
@@ -1028,7 +1028,7 @@ theorem exists_ones {N k q s : ℕ} (hq : 2 ≤ q) (h : q * (k + s) < N + k + q)
     simp only [mem_filter, mem_univ, true_and] at hn ⊢
     rw [hn]; field_simp; ring
 
-/-- **Every rank.** The error for the `s`-th largest entry is at least `(q - 2) / (2 * q - 2)` if
+/-- **Small ranks.** The error for the `s`-th largest entry is at least `(q - 2) / (2 * q - 2)` if
 `q * (k + s - 1) < N + k`. For the maximum, `s = 1`, this says `k * (q - 1) < N`. -/
 theorem rank_law {N k q s : ℕ} {ι : Type*} [Fintype ι] (hq : 2 ≤ q) (hs : 1 ≤ s) (hsN : s ≤ N)
     (h : q * (k + s) < N + k + q) (act : ℝ → ℝ) (c : ℝ)
