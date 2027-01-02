@@ -918,6 +918,173 @@ theorem median_law_last {k : ℕ} {ι : Type*} [Fintype ι]
   rw [e] at h
   exact_mod_cast h
 
+/-! ### One proof for the maximum and the other ranks
+
+The same table, with `p = 1`, gives a second proof of the bound for the maximum (`s = 1` below). It
+uses neither Tverberg's theorem nor the matrix inequality. -/
+
+/-- On the common kernel of `k` linear forms there is a point of the cube with at least `s` entries
+equal to `1` and no entry below `-1 / (q - 1)`. -/
+theorem exists_ones {N k q s : ℕ} (hq : 2 ≤ q) (h : q * (k + s) < N + k + q)
+    (L : Fin k → Fin N → ℝ) :
+    ∃ x : Fin N → ℝ, (∀ n, |x n| ≤ 1) ∧ (∀ j, ∑ n, L j n * x n = 0) ∧
+      (∀ n, -(1 / ((q : ℝ) - 1)) ≤ x n) ∧ s ≤ (univ.filter fun n => x n = 1).card := by
+  classical
+  obtain ⟨q', rfl⟩ : ∃ q', q = q' + 1 := ⟨q - 1, by omega⟩
+  have hq' : (1 : ℝ) ≤ q' := by exact_mod_cast (by omega : 1 ≤ q')
+  have hQ : ((q' + 1 : ℕ) : ℝ) = (q' : ℝ) + 1 := by push_cast; ring
+  obtain ⟨y, hy, hyr, hyc, hyk⟩ := table_rounding (q := q') L _ (fun _ => 1 / ((q' : ℝ) + 1))
+    (fun _ => ⟨by positivity, by rw [div_le_one (by linarith)]; linarith⟩) le_rfl
+  have hrow : ∀ i, ∑ j, y (i, j) = 1 := by
+    intro i
+    rw [hyr i, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul, hQ]
+    field_simp
+  -- a row has an entry `1`, or at least two fractional entries
+  have hcount : ∀ i, 1 + (if i ∈ (frac y).image Prod.fst then 1 else 0)
+      ≤ (univ.filter fun j => y (i, j) = 1).card
+        + (univ.filter fun j => 0 < y (i, j) ∧ y (i, j) < 1).card := by
+    intro i
+    have hle : ∀ j, y (i, j) ≤ (if y (i, j) = 1 then (1 : ℝ) else 0)
+        + (if 0 < y (i, j) ∧ y (i, j) < 1 then 1 else 0) := by
+      intro j
+      rcases (hy (i, j)).1.eq_or_lt with h' | h'
+      · simp [← h']
+      · rcases (hy (i, j)).2.eq_or_lt with h'' | h''
+        · simp [h'']
+        · simp [h', h'', h''.ne, h''.le]
+    have hc : (((univ.filter fun j => y (i, j) = 1).card
+        + (univ.filter fun j => 0 < y (i, j) ∧ y (i, j) < 1).card : ℕ) : ℝ)
+        = ∑ j, ((if y (i, j) = 1 then (1 : ℝ) else 0)
+          + (if 0 < y (i, j) ∧ y (i, j) < 1 then 1 else 0)) := by
+      rw [card_filter, card_filter, sum_add_distrib]; push_cast; rfl
+    split_ifs with hi
+    · obtain ⟨⟨i', j⟩, he, rfl⟩ := mem_image.mp hi
+      rw [mem_frac] at he
+      have hlt : (1 : ℝ) < (((univ.filter fun j => y (i', j) = 1).card
+          + (univ.filter fun j => 0 < y (i', j) ∧ y (i', j) < 1).card : ℕ) : ℝ) := by
+        rw [hc]
+        calc (1 : ℝ) = ∑ j, y (i', j) := (hrow i').symm
+          _ < _ := sum_lt_sum (fun j _ => hle j) ⟨j, mem_univ _, by simp [he.1, he.2, he.2.ne]⟩
+      have : 1 < (univ.filter fun j => y (i', j) = 1).card
+          + (univ.filter fun j => 0 < y (i', j) ∧ y (i', j) < 1).card := by exact_mod_cast hlt
+      exact this
+    · have : (1 : ℝ) ≤ (((univ.filter fun j => y (i, j) = 1).card
+          + (univ.filter fun j => 0 < y (i, j) ∧ y (i, j) < 1).card : ℕ) : ℝ) := by
+        rw [hc]
+        calc (1 : ℝ) = ∑ j, y (i, j) := (hrow i).symm
+          _ ≤ _ := sum_le_sum fun j _ => hle j
+      have : 1 ≤ (univ.filter fun j => y (i, j) = 1).card
+          + (univ.filter fun j => 0 < y (i, j) ∧ y (i, j) < 1).card := by exact_mod_cast this
+      simpa using this
+  have hO : N + ((frac y).image Prod.fst).card
+      ≤ (univ.filter fun e => y e = 1).card + (frac y).card := by
+    have e1 : (univ.filter fun e => y e = 1).card
+        = ∑ i, (univ.filter fun j => y (i, j) = 1).card := by
+      simp only [card_filter]
+      rw [Fintype.sum_prod_type]
+    have e2 : ((frac y).image Prod.fst).card
+        = ∑ i, if i ∈ (frac y).image Prod.fst then 1 else 0 := by
+      rw [← card_filter, filter_mem_eq_inter, univ_inter]
+    have e3 : (frac y).card = ∑ i, (univ.filter fun j => 0 < y (i, j) ∧ y (i, j) < 1).card := by
+      simp only [frac, card_filter]
+      rw [Fintype.sum_prod_type]
+    have e4 : N = ∑ _i : Fin N, 1 := by simp
+    rw [e1, e2, e3, ← sum_add_distrib]
+    conv_lhs => rw [e4]
+    rw [← sum_add_distrib]
+    exact sum_le_sum fun i _ => hcount i
+  obtain ⟨j, hj⟩ : ∃ j, s ≤ (univ.filter fun i => y (i, j) = 1).card := by
+    by_contra hcon
+    push Not at hcon
+    obtain ⟨s', rfl⟩ : ∃ s', s = s' + 1 := ⟨s - 1, by have := hcon 0; omega⟩
+    have e4 : (univ.filter fun e => y e = 1).card
+        = ∑ j, (univ.filter fun i => y (i, j) = 1).card := by
+      simp only [card_filter]
+      rw [Fintype.sum_prod_type_right]
+    have e5 : (univ.filter fun e => y e = 1).card ≤ (q' + 1) * s' := by
+      rw [e4]
+      refine (sum_le_sum fun j _ => (by have := hcon j; omega :
+        (univ.filter fun i => y (i, j) = 1).card ≤ s')).trans ?_
+      simp
+    nlinarith
+  have hq0 : (0 : ℝ) < q' := by linarith
+  have e1 : ((q' + 1 : ℕ) : ℝ) - 1 = q' := by rw [hQ]; ring
+  rw [e1]
+  have hlow : ∀ n, -(1 / (q' : ℝ)) ≤ (((q' : ℝ) + 1) * y (n, j) - 1) / q' := by
+    intro n
+    rw [← neg_div]
+    exact div_le_div_of_nonneg_right (by nlinarith [(hy (n, j)).1]) hq0.le
+  refine ⟨fun n => (((q' : ℝ) + 1) * y (n, j) - 1) / q', fun n => ?_, fun a => ?_, hlow, ?_⟩
+  · rw [abs_le]
+    constructor
+    · rw [le_div_iff₀ hq0]; nlinarith [(hy (n, j)).1]
+    · rw [div_le_one hq0]; nlinarith [(hy (n, j)).2]
+  · have e : ∑ n, L a n * ((((q' : ℝ) + 1) * y (n, j) - 1) / q')
+        = (((q' : ℝ) + 1) * ∑ n, L a n * y (n, j) - ∑ n, L a n) / q' := by
+      rw [mul_sum, ← sum_sub_distrib, sum_div]; exact sum_congr rfl fun n _ => by ring
+    rw [e, hyc a j, ← sum_mul]
+    have : ((q' : ℝ) + 1) * ((∑ n, L a n) * (1 / ((q' : ℝ) + 1))) = ∑ n, L a n := by field_simp
+    rw [this, sub_self, zero_div]
+  · refine hj.trans (card_le_card fun n hn => ?_)
+    simp only [mem_filter, mem_univ, true_and] at hn ⊢
+    rw [hn]; field_simp; ring
+
+/-- **Every rank.** The error for the `s`-th largest entry is at least `(q - 2) / (2 * q - 2)` if
+`q * (k + s - 1) < N + k`. For the maximum, `s = 1`, this says `k * (q - 1) < N`. -/
+theorem rank_law {N k q s : ℕ} {ι : Type*} [Fintype ι] (hq : 2 ≤ q) (hs : 1 ≤ s) (hsN : s ≤ N)
+    (h : q * (k + s) < N + k + q) (act : ℝ → ℝ) (c : ℝ)
+    (hact : ∀ t, act t - act (-t) = c * t) (W₁ : ι → Fin N → ℝ) (W₂ : Fin k → ι → ℝ)
+    (Φ : (Fin k → ℝ) → ℝ) (ε : ℝ)
+    (hε : ∀ x : Fin N → ℝ, (∀ n, |x n| ≤ 1) →
+      |Φ (fun j => ∑ l, W₂ j l * act (∑ n, W₁ l n * x n)) - rankVal s x| ≤ ε) :
+    ((q : ℝ) - 2) / (2 * q - 2) ≤ ε := by
+  classical
+  obtain ⟨x, hx1, hx0, hxt, hT⟩ := exists_ones hq h (fun j n => ∑ l, W₂ j l * c * W₁ l n)
+  have heven : (fun j => ∑ l, W₂ j l * act (∑ n, W₁ l n * (-x) n))
+      = fun j => ∑ l, W₂ j l * act (∑ n, W₁ l n * x n) := by
+    funext j
+    have e : ∀ l, ∑ n, W₁ l n * (-x) n = -∑ n, W₁ l n * x n := fun l => by simp
+    have h : ∑ l, W₂ j l * act (∑ n, W₁ l n * x n) - ∑ l, W₂ j l * act (∑ n, W₁ l n * (-x) n)
+        = ∑ n, (∑ l, W₂ j l * c * W₁ l n) * x n := by
+      simp only [e]
+      rw [← sum_sub_distrib]
+      simp only [sum_mul]
+      rw [sum_comm]
+      refine sum_congr rfl fun l _ => ?_
+      rw [← mul_sub, hact, mul_sum, mul_sum]
+      exact sum_congr rfl fun n _ => by ring
+    linarith [hx0 j]
+  have hup : 1 ≤ rankVal s x := by
+    refine le_csSup ⟨1, fun a ha => ?_⟩ ?_
+    · have h : 0 < (univ.filter fun i => a ≤ x i).card := lt_of_lt_of_le (by omega) ha
+      obtain ⟨i, hi⟩ := card_pos.mp h
+      exact (by simpa using hi : a ≤ x i).trans (abs_le.mp (hx1 i)).2
+    · refine hT.trans (card_le_card fun i hi => ?_)
+      simp only [mem_filter, mem_univ, true_and] at hi ⊢
+      exact hi.ge
+  have hdown : rankVal s (-x) ≤ 1 / ((q : ℝ) - 1) := by
+    refine csSup_le ⟨-1, ?_⟩ fun a ha => ?_
+    · have h : (univ.filter fun i => -1 ≤ (-x) i) = univ :=
+        filter_true_of_mem fun i _ => by simpa using (abs_le.mp (hx1 i)).2
+      simp only [Set.mem_ofPred_eq, h, card_univ, Fintype.card_fin]
+      omega
+    · have h : 0 < (univ.filter fun i => a ≤ (-x) i).card := lt_of_lt_of_le (by omega) ha
+      obtain ⟨i, hi⟩ := card_pos.mp h
+      have hi' : a ≤ -x i := by simpa using hi
+      linarith [hxt i]
+  have e1 := hε x hx1
+  have e2 := hε (-x) fun n => by simpa using hx1 n
+  rw [heven] at e2
+  rw [abs_le] at e1 e2
+  have hq2 : (2 : ℝ) ≤ q := by exact_mod_cast hq
+  have e3 : ((q : ℝ) - 2) / (2 * q - 2) = (1 - 1 / ((q : ℝ) - 1)) / 2 := by
+    have h1 : (q : ℝ) - 1 ≠ 0 := by linarith
+    have h2 : 2 * (q : ℝ) - 2 ≠ 0 := by linarith
+    field_simp
+    ring
+  rw [e3]
+  linarith [e1.1, e2.2]
+
 /-! ### The best bound equals the best block network
 
 The networks that match `median_exact` split the inputs into `k` blocks of sizes `n j` and have error
@@ -1120,3 +1287,4 @@ theorem blocks_le {N G k : ℕ} (hk : 1 ≤ k) (hG : 1 ≤ G) (hN : 2 * G + k �
 #print axioms median_law_last
 #print axioms blocks_ge
 #print axioms blocks_le
+#print axioms rank_law
