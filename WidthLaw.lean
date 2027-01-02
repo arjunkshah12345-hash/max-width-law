@@ -871,12 +871,11 @@ theorem median_floor {m k : ℕ} {ι : Type*} [Fintype ι] (hk1 : 1 ≤ k) (hk :
       |Φ (fun j => ∑ l, W₂ j l * act (∑ n, W₁ l n * x n)) - rankVal m x| ≤ ε) :
     1 / (1 + (((m - 1) / (m - k) : ℕ) : ℝ)) ≤ ε := by
   have hlt := Nat.lt_mul_div_succ (m - 1) (by omega : 0 < m - k)
-  have hmul : (2 + (m - 1) / (m - k)) * (m - k)
-      = (m - k) * ((m - 1) / (m - k) + 1) + (m - k) := by ring
-  have h := median_exact (p := 1) (q := 2 + (m - 1) / (m - k)) hk1 hk le_rfl (by omega)
+  generalize (m - 1) / (m - k) = X at hlt ⊢
+  have hmul : (2 + X) * (m - k) = (m - k) * (X + 1) + (m - k) := by ring
+  have h := median_exact (p := 1) (q := 2 + X) hk1 hk le_rfl (by omega)
     (by omega) act c hact W₁ W₂ Φ ε hε
-  have e : (((2 + (m - 1) / (m - k) : ℕ) : ℝ) - ((1 : ℕ) : ℝ))
-      = 1 + (((m - 1) / (m - k) : ℕ) : ℝ) := by
+  have e : (((2 + X : ℕ) : ℝ) - ((1 : ℕ) : ℝ)) = 1 + (X : ℝ) := by
     push_cast; ring
   rw [e] at h
   simpa using h
