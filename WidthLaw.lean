@@ -988,11 +988,10 @@ theorem exists_ones {N k q s : ℕ} (hq : 2 ≤ q) (h : q * (k + s) < N + k + q)
     have e3 : (frac y).card = ∑ i, (univ.filter fun j => 0 < y (i, j) ∧ y (i, j) < 1).card := by
       simp only [frac, card_filter]
       rw [Fintype.sum_prod_type]
-    have e4 : N = ∑ _i : Fin N, 1 := by simp
-    rw [e1, e2, e3, ← sum_add_distrib]
-    conv_lhs => rw [e4]
-    rw [← sum_add_distrib]
-    exact sum_le_sum fun i _ => hcount i
+    have h5 := sum_le_sum fun i (_ : i ∈ univ) => hcount i
+    rw [sum_add_distrib, sum_add_distrib, ← e1, ← e2, ← e3, sum_const, card_univ,
+      Fintype.card_fin, smul_eq_mul, mul_one] at h5
+    exact h5
   obtain ⟨j, hj⟩ : ∃ j, s ≤ (univ.filter fun i => y (i, j) = 1).card := by
     by_contra hcon
     push Not at hcon
