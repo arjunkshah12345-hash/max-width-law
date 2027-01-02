@@ -10,8 +10,11 @@ Take a network whose first layer has no biases and an activation with `act t - a
 | `exact_max_width` | a ReLU network with a bias-free first layer that computes the maximum exactly on the cube has `N <= 2k` |
 | `biased_width_law` | first-layer biases allowed: the bound on a cube of side `R`, minus an explicit price for the size of the biases |
 | `global_max_width` | arbitrary biases: bounded error on all of `R^N` forces `N <= 2k` |
-| `order_stat_law`, `median_law` | error at least `(m-k)/(m+k-1)` for the median of `2m-1` numbers, and a similar bound for nearby order statistics |
-| `order_stat_law'`, `median_law_last` | error at least `1/(N-k)` for order statistics with `k < s <= N-k`; for the median of `2k+1` numbers this is `1/(k+1)` |
+| `median_exact`, `median_floor` | median of `2m-1` numbers: error at least `p/(q-p)` whenever `1 <= p < q` and `p*(2m-1) <= q*(m-k)+k-1`; in particular at least `1/(1+floor((m-1)/(m-k)))` |
+| `blocks_ge`, `blocks_le` | the best such `p/(q-p)` equals the error bound of the best block network, `min max_j g_j/(n_j-g_j)`; with the construction in the paper (not formalized) this makes the median bound exact for every `k < m` |
+| `order_stat_bound` | the same kind of bound for nearby order statistics |
+| `rank_law` | error at least `(q-2)/(2q-2)` for the `s`-th largest entry if `q*(k+s-1) < N+k`; positive only if `2k+3(s-1) < N`; `s = 1` is the maximum, with a second proof that avoids Tverberg's theorem |
+| `order_stat_law`, `median_law`, `order_stat_law'`, `median_law_last` | simpler special cases: `(m-k)/(m+k-1)` for the median, and `1/(N-k)` for order statistics with `k < s <= N-k` |
 
 Tverberg's theorem is not in the Mathlib version used, so it is proved here too (`tverberg_weighted`), by Sarkaria's argument from Barany's colourful Caratheodory theorem. Everything rests only on Lean's three standard axioms.
 
