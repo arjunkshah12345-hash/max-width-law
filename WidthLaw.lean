@@ -918,6 +918,193 @@ theorem median_law_last {k : ℕ} {ι : Type*} [Fintype ι]
   rw [e] at h
   exact_mod_cast h
 
+/-! ### The best bound equals the best block network
+
+The networks that match `median_exact` split the inputs into `k` blocks of sizes `n j` and have error
+at most `max_j g j / (n j - g j)`, where `∑ n j = N` and `∑ g j = m - k`. Here we prove that the best
+choice of blocks gives the same number as the best choice of `p, q` in `median_exact`. -/
+
+/-- Euclid's algorithm on `a * (n, g) + b * (n', g')`, where `(n', g')` is steeper than `P / Q`, and
+`(n, g)` is not. -/
+theorem euclid_walk {k N G P Q : ℕ} (hGN : G * Q ≤ P * N)
+    (hbest : ∀ α β : ℕ, α < β → P * β < α * Q → G * β + k ≤ N * α) (s : ℕ) :
+    ∀ n g n' g' a b : ℕ, a + b ≤ s → 1 ≤ n → g < n → g' ≤ n' → n * g' = g * n' + 1 →
+      N = a * n + b * n' → G = a * g + b * g' → g * Q ≤ P * n → P * n' < g' * Q → k ≤ a → 1 ≤ k →
+      ∃ n₁ g₁ n₂ g₂ c d : ℕ, 1 ≤ n₁ ∧ 1 ≤ n₂ ∧ g₁ * Q ≤ P * n₁ ∧ g₂ * Q ≤ P * n₂ ∧ k ≤ c + d ∧
+        N = c * n₁ + d * n₂ ∧ G = c * g₁ + d * g₂ := by
+  induction s with
+  | zero => intro n g n' g' a b h; intros; omega
+  | succ s ih =>
+    intro n g n' g' a b hs hn hg hg' hdet hN hG hgood hbad hka hk1
+    rcases Nat.eq_zero_or_pos b with rfl | hb
+    · exact ⟨n, g, n, g, a, 0, hn, hn, hgood, hgood, by omega, by simpa using hN, by simpa using hG⟩
+    rcases Nat.lt_or_ge b a with hab | hab
+    · obtain ⟨c, rfl⟩ : ∃ c, a = b + c := ⟨a - b, by omega⟩
+      have hN' : N = c * n + b * (n + n') := by rw [hN]; ring
+      have hG' : G = c * g + b * (g + g') := by rw [hG]; ring
+      rcases Nat.lt_or_ge (P * (n + n')) ((g + g') * Q) with h | h
+      · have hdet' : n * (g + g') = g * (n + n') + 1 := by nlinarith
+        have hc := hbest (g + g') (n + n') (by omega) h
+        have e : N * (g + g') = G * (n + n') + c := by
+          rw [hN', hG']
+          calc (c * n + b * (n + n')) * (g + g')
+              = c * (n * (g + g')) + b * (n + n') * (g + g') := by ring
+            _ = (c * g + b * (g + g')) * (n + n') + c := by rw [hdet']; ring
+        exact ih n g (n + n') (g + g') c b (by omega) hn hg (by omega) hdet' hN' hG' hgood h
+          (by omega) hk1
+      · exact ⟨n, g, n + n', g + g', c, b, hn, by omega, hgood, h, by omega, hN', hG'⟩
+    · obtain ⟨c, rfl⟩ : ∃ c, b = a + c := ⟨b - a, by omega⟩
+      have hN' : N = a * (n + n') + c * n' := by rw [hN]; ring
+      have hG' : G = a * (g + g') + c * g' := by rw [hG]; ring
+      have hdet' : (n + n') * g' = (g + g') * n' + 1 := by nlinarith
+      refine ih (n + n') (g + g') n' g' a c (by omega) (by omega) (by omega) hg' hdet' hN' hG' ?_
+        hbad hka hk1
+      by_contra h
+      have h1 : P * (n + n') + 1 ≤ (g + g') * Q := by omega
+      have h2 := Nat.mul_le_mul_left a h1
+      have h3 := Nat.mul_le_mul_left c hbad.le
+      rw [hN', hG'] at hGN
+      nlinarith
+
+/-- Merge `c` copies of one piece and `d` copies of another into exactly `k` blocks. -/
+theorem merge_blocks {P Q n₁ g₁ n₂ g₂ : ℕ} (h1 : 1 ≤ n₁) (h2 : 1 ≤ n₂) (hg1 : g₁ * Q ≤ P * n₁)
+    (hg2 : g₂ * Q ≤ P * n₂) (k : ℕ) : ∀ c d : ℕ, k + 1 ≤ c + d →
+    ∃ n g : Fin (k + 1) → ℕ, (∀ j, 1 ≤ n j) ∧ (∀ j, g j * Q ≤ P * n j) ∧
+      ∑ j, n j = c * n₁ + d * n₂ ∧ ∑ j, g j = c * g₁ + d * g₂ := by
+  induction k with
+  | zero =>
+    intro c d h
+    refine ⟨fun _ => c * n₁ + d * n₂, fun _ => c * g₁ + d * g₂, fun _ => ?_, fun _ => ?_,
+      by simp, by simp⟩
+    · rcases Nat.eq_zero_or_pos c with rfl | hc
+      · have := Nat.mul_le_mul (by omega : 1 ≤ d) h2
+        omega
+      · have := Nat.mul_le_mul hc h1
+        omega
+    · have e1 := Nat.mul_le_mul_left c hg1
+      have e2 := Nat.mul_le_mul_left d hg2
+      nlinarith
+  | succ k ih =>
+    intro c d h
+    rcases Nat.eq_zero_or_pos c with rfl | hc
+    · obtain ⟨d, rfl⟩ : ∃ d', d = d' + 1 := ⟨d - 1, by omega⟩
+      obtain ⟨n, g, a1, a2, a3, a4⟩ := ih 0 d (by omega)
+      refine ⟨Fin.cons n₂ n, Fin.cons g₂ g, Fin.cases h2 a1, Fin.cases hg2 a2, ?_, ?_⟩
+      · rw [Fin.sum_cons, a3]; ring
+      · rw [Fin.sum_cons, a4]; ring
+    · obtain ⟨c, rfl⟩ : ∃ c', c = c' + 1 := ⟨c - 1, by omega⟩
+      obtain ⟨n, g, a1, a2, a3, a4⟩ := ih c d (by omega)
+      refine ⟨Fin.cons n₁ n, Fin.cons g₁ g, Fin.cases h1 a1, Fin.cases hg1 a2, ?_, ?_⟩
+      · rw [Fin.sum_cons, a3]; ring
+      · rw [Fin.sum_cons, a4]; ring
+
+/-- Every choice of blocks is at least as bad as every admissible `p / (q - p)`. -/
+theorem blocks_ge {N G k p q : ℕ} (hk : 1 ≤ k) (hpq : p < q) (h : N * p < G * q + k)
+    (n g : Fin k → ℕ) (hg : ∀ j, g j < n j) (hn : ∑ j, n j = N) (hG : ∑ j, g j = G) :
+    ∃ j, (p : ℝ) / (q - p) ≤ (g j : ℝ) / (n j - g j) := by
+  by_contra hcon
+  push Not at hcon
+  have hlt : ∀ j, g j * q + 1 ≤ n j * p := by
+    intro j
+    have h1 : (0 : ℝ) < q - p := by
+      have : (p : ℝ) < q := by exact_mod_cast hpq
+      linarith
+    have h2 : (0 : ℝ) < n j - g j := by
+      have : (g j : ℝ) < n j := by exact_mod_cast hg j
+      linarith
+    have h3 := hcon j
+    rw [div_lt_div_iff₀ h2 h1] at h3
+    have h4 : (g j : ℝ) * q < n j * p := by nlinarith
+    exact_mod_cast h4
+  have hsum := sum_le_sum fun j (_ : j ∈ univ) => hlt j
+  rw [sum_add_distrib, ← sum_mul, ← sum_mul, hn, hG] at hsum
+  simp at hsum
+  omega
+
+/-- Some choice of blocks is as good as the best admissible `p / (q - p)`. Together with `blocks_ge`
+and `median_exact` (where `N = 2 * m - 1`, `G = m - k`) this identifies the error of the best block
+network with the lower bound that holds for all networks. -/
+theorem blocks_le {N G k : ℕ} (hk : 1 ≤ k) (hG : 1 ≤ G) (hN : 2 * G + k ≤ N + 1) :
+    ∃ p q : ℕ, 1 ≤ p ∧ p < q ∧ N * p < G * q + k ∧ ∃ n g : Fin k → ℕ, (∀ j, g j < n j) ∧
+      ∑ j, n j = N ∧ ∑ j, g j = G ∧ ∀ j, (g j : ℝ) / (n j - g j) ≤ (p : ℝ) / (q - p) := by
+  classical
+  let T : Finset (ℕ × ℕ) := (range (N + 1) ×ˢ range (N + 1)).filter fun e =>
+    1 ≤ e.1 ∧ e.1 < e.2 ∧ N * e.1 < G * e.2 + k
+  have hT : (G, N) ∈ T := by
+    simp only [T, mem_filter, mem_product, mem_range]
+    refine ⟨⟨by omega, by omega⟩, hG, by omega, ?_⟩
+    rw [mul_comm]; omega
+  obtain ⟨⟨P, Q⟩, hPQ, hmax⟩ := exists_max_image T (fun e => (e.1 : ℚ) / e.2) ⟨_, hT⟩
+  simp only [T, mem_filter, mem_product, mem_range] at hPQ
+  obtain ⟨⟨-, hQN⟩, hP1, hPQ1, hadm⟩ := hPQ
+  have hmax' : ∀ α β : ℕ, 1 ≤ α → α < β → β ≤ N → N * α < G * β + k → α * Q ≤ P * β := by
+    intro α β h1 h2 h3 h4
+    have h := hmax (α, β) (by
+      simp only [T, mem_filter, mem_product, mem_range]
+      exact ⟨⟨by omega, by omega⟩, h1, h2, h4⟩)
+    have hb : (0 : ℚ) < β := by exact_mod_cast (by omega : 0 < β)
+    have hq : (0 : ℚ) < Q := by exact_mod_cast (by omega : 0 < Q)
+    simp only at h
+    rw [div_le_div_iff₀ hb hq] at h
+    exact_mod_cast h
+  have hGN : G * Q ≤ P * N := hmax' G N hG (by omega) le_rfl (by rw [mul_comm]; omega)
+  have hbest : ∀ α β : ℕ, α < β → P * β < α * Q → G * β + k ≤ N * α := by
+    intro α β
+    induction β using Nat.strong_induction_on generalizing α with
+    | _ β ih =>
+      intro h1 h2
+      by_contra h3
+      have h3 : N * α < G * β + k := not_le.mp h3
+      have hα : 1 ≤ α := by
+        rcases Nat.eq_zero_or_pos α with rfl | h
+        · simp at h2
+        · exact h
+      rcases Nat.lt_or_ge N β with hβ | hβ
+      · -- subtract `(G, N)`: this keeps `N * α - G * β` and makes the slope larger
+        have h4 : G * β < N * α := by
+          have e1 : N * (P * β) < N * (α * Q) := Nat.mul_lt_mul_of_pos_left h2 (by omega)
+          have e2 := Nat.mul_le_mul_right β hGN
+          have e3 : Q * (G * β) < Q * (N * α) := by nlinarith
+          exact lt_of_mul_lt_mul_left e3 (Nat.zero_le _)
+        have h5 : G < α := by
+          have e1 := Nat.mul_le_mul_left G hβ.le
+          have e2 : N * G < N * α := by nlinarith
+          exact lt_of_mul_lt_mul_left e2 (Nat.zero_le _)
+        obtain ⟨α', rfl⟩ : ∃ α', α = G + α' := ⟨α - G, by omega⟩
+        obtain ⟨β', rfl⟩ : ∃ β', β = N + β' := ⟨β - N, by omega⟩
+        have h6 : N * α' < G * β' + k := by nlinarith
+        have h7 : P * β' < α' * Q := by nlinarith
+        have h8 : α' < β' := by
+          by_contra hc
+          have e1 := Nat.mul_le_mul_left N (not_lt.mp hc)
+          have e2 : (G + k) * β' ≤ N * β' := Nat.mul_le_mul_right _ (by omega)
+          have e3 : k * 1 ≤ k * β' := Nat.mul_le_mul_left k (by omega)
+          nlinarith
+        exact absurd h6 (not_lt.mpr (ih β' (by omega) α' h8 h7))
+      · exact absurd (hmax' α β hα h1 hβ h3) (not_le.mpr h2)
+  obtain ⟨n₁, g₁, n₂, g₂, c, d, a1, a2, a3, a4, a5, a6, a7⟩ :=
+    euclid_walk hGN hbest (N - G + G) 1 0 1 1 (N - G) G le_rfl le_rfl (by omega) le_rfl
+      (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) hk
+  obtain ⟨k', rfl⟩ : ∃ k', k = k' + 1 := ⟨k - 1, by omega⟩
+  obtain ⟨n, g, b1, b2, b3, b4⟩ := merge_blocks a1 a2 a3 a4 k' c d a5
+  have hlt : ∀ j, g j < n j := by
+    intro j
+    by_contra hc
+    have e1 := Nat.mul_le_mul_right Q (not_lt.mp hc)
+    have e2 : P * n j < Q * n j := Nat.mul_lt_mul_of_pos_right hPQ1 (b1 j)
+    have e3 := b2 j
+    nlinarith
+  refine ⟨P, Q, hP1, hPQ1, hadm, n, g, hlt, by rw [b3, a6], by rw [b4, a7], fun j => ?_⟩
+  have h1 : (0 : ℝ) < Q - P := by
+    have : (P : ℝ) < Q := by exact_mod_cast hPQ1
+    linarith
+  have h2 : (0 : ℝ) < n j - g j := by
+    have : (g j : ℝ) < n j := by exact_mod_cast hlt j
+    linarith
+  have h3 : (g j : ℝ) * Q ≤ P * n j := by exact_mod_cast b2 j
+  rw [div_le_div_iff₀ h2 h1]
+  nlinarith
+
 #print axioms network_width_law
 #print axioms network_width_law_ceil
 #print axioms exact_max_width
@@ -930,3 +1117,5 @@ theorem median_law_last {k : ℕ} {ι : Type*} [Fintype ι]
 #print axioms median_floor
 #print axioms order_stat_law'
 #print axioms median_law_last
+#print axioms blocks_ge
+#print axioms blocks_le
